@@ -1,0 +1,196 @@
+rules_version = '2';
+
+// Natter security rules.
+//
+// Principles:
+//  - Nothing is readable without signing in.
+//  - A chat and its messages are readable and writable only by the two
+//    people whose uids make up the chat id (`uidA_uidB`, sorted).
+//  - Each field a client may change is listed; everything else is frozen.
+//  - Anything not matched below (including the v1 `chat_rooms` data) is denied.
+//
+// Tested in firebase/rules-test/rules.test.mjs against the emulator.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function me() {
+      return request.auth.uid;
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---------------------------------------------------------------- users
+
+    function validProfile(d, uid) {
+      let keys = ['uid', 'displayName', 'username', 'usernameLower', 'createdAt', 'lastSeen', 'online'];
+      return d.keys().hasOnly(keys)
+        && d.keys().hasAll(keys)
+        && d.uid == uid
+        && d.displayName is string
+        && d.displayName.trim().size() >= 1
+        && d.displayName.size() <= 40
+        && d.username is string
+        && d.username.matches('^[A-Za-z0-9_.]{3,20}$')
+        && d.usernameLower == d.username.lower()
+        && d.createdAt is timestamp
+        && d.lastSeen is timestamp
+        && d.online is bool
+        // The username must be registered to this same person.
+        && getAfter(/databases/$(database)/documents/usernames/$(d.usernameLower)).data.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && me() == uid
+        && validProfile(request.resource.data, uid);
+      allow update: if signedIn() && me() == uid
+        && validProfile(request.resource.data, uid)
+        // Usernames are permanent once set (v1 profiles have none yet).
+        && (!('usernameLower' in resource.data)
+            || request.resource.data.usernameLower == resource.data.usernameLower)
+        && (!('createdAt' in resource.data)
+            || request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if false;
+    }
+
+    // Username registry: usernames/{lowercase} = { uid }. First come, first served.
+    match /usernames/{name} {
+      // Anyone may check whether one username is taken (the sign-up form
+      // does this before an account exists); listing them all needs sign-in.
+      allow get: if true;
+      allow list: if signedIn();
+      allow create: if signedIn()
+        && name.matches('^[a-z0-9_.]{3,20}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == me();
+      allow update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------- chats
+
+    function inChat(chatId) {
+      return signedIn() && me() in chatId.split('_');
+    }
+
+    function otherIn(participants) {
+      return participants[0] == me() ? participants[1] : participants[0];
+    }
+
+    function validNewChat(chatId, d) {
+      let ids = chatId.split('_');
+      return ids.size() == 2
+        && ids[0] < ids[1]
+        && d.keys().hasOnly(['participants', 'createdAt', 'updatedAt', 'lastMessage', 'unread', 'lastRead', 'typing'])
+        && d.participants == ids
+        && d.createdAt == request.time
+        && d.updatedAt == request.time
+        && d.lastMessage == null
+        && d.unread.keys().hasOnly(ids)
+        && d.unread.keys().hasAll(ids)
+        && d.unread[ids[0]] == 0
+        && d.unread[ids[1]] == 0
+        && d.lastRead == {}
+        && d.typing == {};
+    }
+
+    // Only my own entry in a per-person map may change.
+    function onlyMyKey(field) {
+      return request.resource.data[field].diff(resource.data[field]).affectedKeys().hasOnly([me()]);
+    }
+
+    function validUnread() {
+      let before = resource.data.unread;
+      let after = request.resource.data.unread;
+      let other = otherIn(resource.data.participants);
+      return after.keys().hasOnly(resource.data.participants)
+        // I can only clear my own count...
+        && (after.get(me(), 0) == 0 || after.get(me(), 0) == before.get(me(), 0))
+        // ...and only add one to theirs (when I send a message).
+        && (after.get(other, 0) == before.get(other, 0)
+            || after.get(other, 0) == before.get(other, 0) + 1);
+    }
+
+    function validLastMessage() {
+      let lm = request.resource.data.lastMessage;
+      return lm.keys().hasOnly(['text', 'senderId', 'sentAt'])
+        && lm.senderId == me()
+        && lm.text is string
+        && lm.text.size() <= 4000;
+    }
+
+    match /chats/{chatId} {
+      // `get` works on a chat that does not exist yet, so the app can check
+      // before creating it; `list` only returns chats I am part of.
+      allow get: if inChat(chatId);
+      allow list: if signedIn() && me() in resource.data.participants;
+      allow create: if inChat(chatId) && validNewChat(chatId, request.resource.data);
+      allow update: if inChat(chatId)
+        && changed().hasOnly(['updatedAt', 'lastMessage', 'unread', 'lastRead', 'typing'])
+        && (!('updatedAt' in changed()) || request.resource.data.updatedAt == request.time)
+        && (!('lastMessage' in changed()) || validLastMessage())
+        && (!('unread' in changed()) || validUnread())
+        && (!('lastRead' in changed()) || onlyMyKey('lastRead'))
+        && (!('typing' in changed()) || onlyMyKey('typing'));
+      allow delete: if false;
+
+      // ------------------------------------------------------------ messages
+
+      function validText(t) {
+        return t is string && t.size() >= 1 && t.size() <= 4000;
+      }
+
+      function validReply(r) {
+        return r == null
+          || (r.keys().hasOnly(['messageId', 'senderId', 'text'])
+              && r.messageId is string
+              && r.senderId in chatId.split('_')
+              && r.text is string
+              && r.text.size() <= 200);
+      }
+
+      match /messages/{messageId} {
+        allow read: if inChat(chatId);
+
+        allow create: if inChat(chatId)
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'sentAt', 'replyTo', 'reactions', 'deleted'])
+          && request.resource.data.senderId == me()
+          && validText(request.resource.data.text)
+          && request.resource.data.sentAt == request.time
+          && validReply(request.resource.data.get('replyTo', null))
+          && request.resource.data.reactions == {}
+          && request.resource.data.deleted == false;
+
+        allow update: if inChat(chatId) && resource.data.deleted == false && (
+          // Anyone in the chat: add, change or remove their own reaction.
+          (changed().hasOnly(['reactions'])
+            && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([me()])
+            && (!(me() in request.resource.data.reactions)
+                || (request.resource.data.reactions[me()] is string
+                    && request.resource.data.reactions[me()].size() <= 16)))
+          // The sender: edit within 15 minutes.
+          || (resource.data.senderId == me()
+            && changed().hasOnly(['text', 'editedAt'])
+            && validText(request.resource.data.text)
+            && request.resource.data.editedAt == request.time
+            && request.time < resource.data.sentAt + duration.value(15, 'm'))
+          // The sender: delete for everyone (the text is wiped, the slot stays).
+          || (resource.data.senderId == me()
+            && changed().hasOnly(['deleted', 'text', 'replyTo', 'reactions'])
+            && request.resource.data.deleted == true
+            && request.resource.data.text == ''
+            && request.resource.data.get('replyTo', null) == null
+            && request.resource.data.reactions == {})
+        );
+
+        allow delete: if false;
+      }
+    }
+  }
+}
