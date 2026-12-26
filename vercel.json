@@ -3,7 +3,11 @@
   "framework": null,
   "installCommand": "true",
   "buildCommand": "bash scripts/vercel-build.sh",
-  "outputDirectory": "build/web",
+  "outputDirectory": "build/site",
+  "rewrites": [
+    { "source": "/", "destination": "/natter/index.html" },
+    { "source": "/:path*", "destination": "/natter/:path*" }
+  ],
   "headers": [
     {
       "source": "/(.*)\\.(js|wasm|ttf|otf|png|json)",

@@ -2,7 +2,7 @@
 
 A real-time one-to-one messenger built with **Flutter (Dart)** and **Firebase**. It runs on the web and Android.
 
-**Live demo: [natter-chat-delta.vercel.app](https://natter-chat-delta.vercel.app)**. Create an account, then search for a friend's username.
+**Live demo: [sahildhawane.in/natter](https://www.sahildhawane.in/natter)**. Create an account, then search for a friend's username.
 
 <p>
   <img src="docs/screenshots/desktop-dark.png" alt="Natter on a laptop in dark mode: chats list beside an open conversation with a reply, reactions and a Seen receipt" width="640">
@@ -79,7 +79,8 @@ GitHub Actions runs both suites on every push.
 
 ## Deploying
 
-- **Web app:** hosted on Vercel. [`scripts/vercel-build.sh`](scripts/vercel-build.sh) installs Flutter 3.50.4 and runs `flutter build web`, and [`vercel.json`](vercel.json) serves `build/web`.
+- **Web app:** hosted on Vercel. [`scripts/vercel-build.sh`](scripts/vercel-build.sh) installs Flutter 3.50.4 and runs `flutter build web`, and [`vercel.json`](vercel.json) serves `build/site`.
+- **Two addresses:** [sahildhawane.in/natter](https://www.sahildhawane.in/natter), where the portfolio passes requests on to it, and [natter-chat-delta.vercel.app](https://natter-chat-delta.vercel.app). The build goes into a folder called `natter`, so the same files work at both.
 - **Security rules and indexes:** `firebase deploy --only firestore`
 
 ## Limits
