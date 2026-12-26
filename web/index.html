@@ -1,38 +1,48 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
-
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Natter: a real-time one-to-one messenger built with Flutter and Firebase. Typing indicators, read receipts, reactions and replies.">
+  <meta name="theme-color" content="#F7F4EF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
 
-  <!-- iOS meta tags & icons -->
+  <meta property="og:title" content="Natter">
+  <meta property="og:description" content="Small talk, in real time. A Flutter + Firebase messenger.">
+  <meta property="og:type" content="website">
+
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="chat_app">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Natter">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>chat_app</title>
+  <title>Natter</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    /* Matches the app's canvas so there is no white flash while Flutter loads. */
+    html, body { margin: 0; height: 100%; background: #F7F4EF; }
+    @media (prefers-color-scheme: dark) { html, body { background: #121110; } }
+    #boot {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      font: 700 34px/1 system-ui, sans-serif; letter-spacing: -1px;
+      color: #1C1B19; transition: opacity .25s ease-out;
+    }
+    @media (prefers-color-scheme: dark) { #boot { color: #EDE9E3; } }
+    #boot span { color: #C2410C; }
+  </style>
 </head>
 <body>
+  <div id="boot" aria-hidden="true">natter<span>.</span></div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var boot = document.getElementById('boot');
+      if (!boot) return;
+      boot.style.opacity = '0';
+      setTimeout(function () { boot.remove(); }, 300);
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
