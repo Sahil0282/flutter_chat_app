@@ -50,3 +50,6 @@ firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*
 firebase/rules-test/node_modules/
+
+# Flutter SDK cloned by the Vercel build
+/flutter/
